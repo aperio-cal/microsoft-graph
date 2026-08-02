@@ -1,5 +1,5 @@
 [package]
-name = "cal-adapter-microsoft-graph-plugin"
+name = "adapter-microsoft-graph-plugin"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,7 +13,7 @@ crate-type = ["rlib"]
 
 [dependencies]
 plugin-sdk.workspace = true
-cal-adapter-microsoft-graph = { path = "../cal-adapter-microsoft-graph" }
+adapter-microsoft-graph = { path = "../adapter-microsoft-graph" }
 cal-core.workspace = true
 
 serde.workspace = true

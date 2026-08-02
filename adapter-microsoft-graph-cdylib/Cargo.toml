@@ -1,5 +1,5 @@
 [package]
-name = "cal-adapter-microsoft-graph-cdylib"
+name = "adapter-microsoft-graph-cdylib"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,7 +13,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 plugin-sdk.workspace = true
-cal-adapter-microsoft-graph-plugin = { path = "../cal-adapter-microsoft-graph-plugin" }
+adapter-microsoft-graph-plugin = { path = "../adapter-microsoft-graph-plugin" }
 
 [lints]
 workspace = true

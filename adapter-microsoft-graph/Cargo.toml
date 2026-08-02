@@ -1,5 +1,5 @@
 [package]
-name = "cal-adapter-microsoft-graph"
+name = "adapter-microsoft-graph"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

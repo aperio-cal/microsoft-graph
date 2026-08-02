@@ -331,7 +331,7 @@ impl CalendarFeature for MicrosoftGraphAdapter {
             // Delta link expired / invalidated by Graph — re-bootstrap.
             Err(GraphError::Http { status: 410, .. }) => {
                 tracing::warn!(
-                    target: "cal_adapter_microsoft_graph",
+                    target: "adapter_microsoft_graph",
                     calendar = %calendar_id,
                     "Graph delta link expired (410); doing a full re-sync",
                 );
@@ -491,7 +491,7 @@ impl TasksFeature for MicrosoftGraphAdapter {
             }),
             Err(GraphError::Http { status: 410, .. }) => {
                 tracing::warn!(
-                    target: "cal_adapter_microsoft_graph",
+                    target: "adapter_microsoft_graph",
                     list = %list_id,
                     "Graph To Do delta link expired (410); doing a full re-sync",
                 );
@@ -602,7 +602,7 @@ impl ContactsFeature for MicrosoftGraphAdapter {
             }),
             Err(GraphError::Http { status: 410, .. }) => {
                 tracing::warn!(
-                    target: "cal_adapter_microsoft_graph",
+                    target: "adapter_microsoft_graph",
                     list = %list_id,
                     "Graph contacts delta link expired (410); doing a full re-sync",
                 );

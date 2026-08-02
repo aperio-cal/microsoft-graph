@@ -279,7 +279,7 @@ pub async fn search_contacts(state: &ApiState, query: &str) -> GraphResult<Vec<C
             Ok(h) => h,
             Err(err) => {
                 tracing::debug!(
-                    target: "cal_adapter_microsoft_graph::contacts",
+                    target: "adapter_microsoft_graph::contacts",
                     ?err,
                     "search source returned no usable results",
                 );

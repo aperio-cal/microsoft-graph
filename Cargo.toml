@@ -3,7 +3,7 @@ resolver = "2"
 members = ["adapter-microsoft-graph", "adapter-microsoft-graph-plugin"]
 
 [workspace.package]
-version = "0.3.0"
+version = "0.3.1"
 edition = "2021"
 rust-version = "1.90"
 authors = ["Aperio Contributors"]
@@ -13,13 +13,13 @@ repository = "https://github.com/aperio-cal/microsoft-graph"
 [workspace.dependencies]
 # Aperio's core. An app that takes this adapter builds it against its own copy of these crates
 # (`[patch]` in the app's Cargo.toml), so they are the core of this repository's tests alone.
-adapter-checks = { git = "https://github.com/Timtam/aperio", branch = "main" }
-cal-core = { git = "https://github.com/Timtam/aperio", branch = "main" }
-microsoft-patterns = { git = "https://github.com/Timtam/aperio", branch = "main" }
-microsoft-zones = { git = "https://github.com/Timtam/aperio", branch = "main" }
-oauth-loopback = { git = "https://github.com/Timtam/aperio", branch = "main" }
-plugin-sdk = { git = "https://github.com/Timtam/aperio", branch = "main" }
-series-steps = { git = "https://github.com/Timtam/aperio", branch = "main" }
+adapter-checks = { git = "https://github.com/aperio-cal/aperio", branch = "main" }
+cal-core = { git = "https://github.com/aperio-cal/aperio", branch = "main" }
+microsoft-patterns = { git = "https://github.com/aperio-cal/aperio", branch = "main" }
+microsoft-zones = { git = "https://github.com/aperio-cal/aperio", branch = "main" }
+oauth-loopback = { git = "https://github.com/aperio-cal/aperio", branch = "main" }
+plugin-sdk = { git = "https://github.com/aperio-cal/aperio", branch = "main" }
+series-steps = { git = "https://github.com/aperio-cal/aperio", branch = "main" }
 
 async-trait = "0.1"
 chrono = { version = "0.4", features = ["serde"] }

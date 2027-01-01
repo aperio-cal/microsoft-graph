@@ -803,10 +803,6 @@ pub async fn respond_to_event(
         .await
 }
 
-/// `POST /me/calendar/getSchedule` — attendee availability. Each schedule's
-/// `scheduleItems` carry a status (`free`/`tentative`/`busy`/`oof`/…); we
-/// surface everything except `free` as a busy block. We request a UTC window;
-/// Graph echoes `scheduleId` so we can map results back to emails.
 /// The connected account's email via `GET /me`. Prefers `mail` (the
 /// SMTP address); falls back to `userPrincipalName` (the login, usually
 /// the same address). Used to decide whether the user is an attendee of
@@ -825,7 +821,33 @@ pub async fn current_user_email(state: &ApiState) -> GraphResult<Option<String>>
         .filter(|s| s.contains('@')))
 }
 
+/// How many addresses Graph takes in one `getSchedule`.
+const SCHEDULES_AT_ONCE: usize = 20;
+
+/// The span each digit of an `availabilityView` stands for.
+const VIEW_STEP: chrono::TimeDelta = chrono::TimeDelta::minutes(30);
+
+/// `POST /me/calendar/getSchedule` — attendee availability. Each schedule's
+/// `scheduleItems` carry a status (`free`/`tentative`/`busy`/`oof`/…); we
+/// surface everything except `free` and `unknown` as a busy block. We request a UTC
+/// window; Graph echoes `scheduleId` so we can map results back to emails.
+///
+/// A schedule Graph cannot give comes with an `error` and no items. Nothing is known of
+/// that one then, nor of one of whom it only says `unknown`. Of a distribution list, or
+/// somebody who shows no more, only the `availabilityView` says whether they are free.
 pub async fn query_free_busy(
+    state: &ApiState,
+    emails: &[&str],
+    range: DateRange,
+) -> GraphResult<Vec<FreeBusy>> {
+    let mut out = Vec::new();
+    for emails in emails.chunks(SCHEDULES_AT_ONCE) {
+        out.extend(schedules_of(state, emails, range).await?);
+    }
+    Ok(out)
+}
+
+async fn schedules_of(
     state: &ApiState,
     emails: &[&str],
     range: DateRange,
@@ -841,7 +863,7 @@ pub async fn query_free_busy(
             date_time: fmt(range.end),
             time_zone: "UTC".into(),
         },
-        availability_view_interval: 30,
+        availability_view_interval: VIEW_STEP.num_minutes(),
     };
     let resp: GetScheduleResponse = state
         .post_query_json("/me/calendar/getSchedule", &body)
@@ -849,21 +871,45 @@ pub async fn query_free_busy(
     let mut out = Vec::new();
     for info in resp.value {
         let mut slots = Vec::new();
-        for item in &info.schedule_items {
-            if item.status.eq_ignore_ascii_case("free") {
-                continue;
-            }
-            slots.push(FreeBusySlot {
-                start: item.start.to_utc()?,
-                end: item.end.to_utc()?,
-            });
+        let mut is_known = info.error.is_none();
+        let items = info.schedule_items.unwrap_or_default();
+        if is_known && items.is_empty() {
+            (slots, is_known) = seen_in(&info.availability_view.unwrap_or_default(), range);
         }
+        for item in &items {
+            match item.status.to_ascii_lowercase().as_str() {
+                "free" => {}
+                "unknown" => is_known = false,
+                _ => slots.push(FreeBusySlot {
+                    start: item.start.to_utc()?,
+                    end: item.end.to_utc()?,
+                }),
+            }
+        }
+        // One busy time is known, whatever else is not.
+        let is_known = is_known || !slots.is_empty();
         out.push(FreeBusy {
             email: info.schedule_id,
-            slots,
+            slots: is_known.then_some(slots),
         });
     }
     Ok(out)
+}
+
+/// The busy times an `availabilityView` of `range` shows, one digit for each
+/// [`VIEW_STEP`], and whether it covers all of it.
+fn seen_in(view: &str, range: DateRange) -> (Vec<FreeBusySlot>, bool) {
+    let (mut slots, mut at, mut is_known) = (Vec::new(), range.start, true);
+    for digit in view.chars() {
+        let end = at + VIEW_STEP;
+        match digit {
+            '0' => {}
+            '1'..='3' => slots.push(FreeBusySlot { start: at, end }),
+            _ => is_known = false,
+        }
+        at = end;
+    }
+    (slots, is_known && at >= range.end)
 }
 
 #[derive(Serialize)]
@@ -874,7 +920,7 @@ struct GetScheduleRequest {
     #[serde(rename = "endTime")]
     end_time: ScheduleTime,
     #[serde(rename = "availabilityViewInterval")]
-    availability_view_interval: u32,
+    availability_view_interval: i64,
 }
 
 #[derive(Serialize)]
@@ -896,7 +942,12 @@ struct ScheduleInfo {
     #[serde(rename = "scheduleId", default)]
     schedule_id: String,
     #[serde(rename = "scheduleItems", default)]
-    schedule_items: Vec<ScheduleItem>,
+    schedule_items: Option<Vec<ScheduleItem>>,
+    #[serde(rename = "availabilityView", default)]
+    availability_view: Option<String>,
+    /// Why there is no schedule, as for an address it does not know.
+    #[serde(default)]
+    error: Option<serde::de::IgnoredAny>,
 }
 
 #[derive(Deserialize)]
@@ -1598,10 +1649,10 @@ mod tests {
             start: first,
             end: first + chrono::Duration::hours(1),
             all_day: false,
-            recurrence: Some(cal_core::EventRecurrence {
-                rrule: "FREQ=WEEKLY;COUNT=3".into(),
-                exceptions: vec![first + chrono::Duration::weeks(1)],
-            }),
+            recurrence: Some(cal_core::EventRecurrence::new(
+                "FREQ=WEEKLY;COUNT=3".into(),
+                vec![first + chrono::Duration::weeks(1)],
+            )),
             tzid: Some("UTC".into()),
             end_tzid: Some("UTC".into()),
             color_label: None,
@@ -1939,10 +1990,105 @@ mod tests {
         assert_eq!(fb.len(), 1);
         assert_eq!(fb[0].email, "alice@example.com");
         // The "free" item is dropped; only the busy one remains.
-        assert_eq!(fb[0].slots.len(), 1);
+        let busy = fb[0].slots.as_ref().unwrap();
+        assert_eq!(busy.len(), 1);
+        assert_eq!(busy[0].start.to_rfc3339(), "2026-05-25T10:00:00+00:00");
+    }
+
+    /// Graph refuses the whole question with more than twenty addresses in it.
+    #[tokio::test]
+    async fn many_guests_are_asked_about_in_several_questions() {
+        let mut server = mockito::Server::new_async().await;
+        let emails: Vec<String> = (1..=21).map(|n| format!("guest{n}@example.com")).collect();
+        let emails: Vec<&str> = emails.iter().map(String::as_str).collect();
+        let mut asked = Vec::new();
+        for emails in emails.chunks(20) {
+            let schedules = serde_json::json!({ "schedules": emails });
+            let free = |email: &&str| {
+                let view = "0".repeat(16);
+                serde_json::json!({ "scheduleId": email, "availabilityView": view })
+            };
+            let value: Vec<_> = emails.iter().map(free).collect();
+            let mock = server
+                .mock("POST", "/me/calendar/getSchedule")
+                .match_body(mockito::Matcher::PartialJson(schedules))
+                .with_body(serde_json::json!({ "value": value }).to_string())
+                .create_async();
+            asked.push(mock.await);
+        }
+        let range = DateRange::new(
+            "2026-05-25T09:00:00Z".parse().unwrap(),
+            "2026-05-25T17:00:00Z".parse().unwrap(),
+        );
+        let fb = query_free_busy(&fixture_state(&server.url()), &emails, range)
+            .await
+            .unwrap();
+        for mock in asked {
+            mock.assert_async().await;
+        }
+        let of: Vec<&str> = fb.iter().map(|it| it.email.as_str()).collect();
+        assert_eq!(of, emails);
+    }
+
+    /// Whoever Graph gives no schedule of, or only says `unknown` of, is neither free nor
+    /// busy.
+    #[tokio::test]
+    async fn whoever_graph_knows_nothing_of_is_not_free() {
+        let mut server = mockito::Server::new_async().await;
+        let item = |status: &str| {
+            format!(
+                r#"{{ "status": "{status}",
+                     "start": {{"dateTime":"2026-05-25T10:00:00.0000000","timeZone":"UTC"}},
+                     "end":   {{"dateTime":"2026-05-25T11:00:00.0000000","timeZone":"UTC"}} }}"#
+            )
+        };
+        let body = format!(
+            r#"{{ "value": [
+                {{ "scheduleId": "stranger@example.com", "error": {{
+                    "message": "no", "responseCode": "ErrorMailRecipientNotFound" }},
+                  "scheduleItems": null }},
+                {{ "scheduleId": "hidden@example.com", "scheduleItems": [{}] }},
+                {{ "scheduleId": "partly@example.com", "scheduleItems": [{}, {}] }},
+                {{ "scheduleId": "free@example.com", "scheduleItems": [],
+                  "availabilityView": "{free}" }},
+                {{ "scheduleId": "list@example.com", "scheduleItems": [],
+                  "availabilityView": "0021000000000000" }},
+                {{ "scheduleId": "half@example.com", "scheduleItems": [],
+                  "availabilityView": "0000" }},
+                {{ "scheduleId": "silent@example.com", "scheduleItems": [] }}
+            ] }}"#,
+            item("unknown"),
+            item("unknown"),
+            item("oof"),
+            free = "0".repeat(16),
+        );
+        let _m = server
+            .mock("POST", "/me/calendar/getSchedule")
+            .with_status(200)
+            .with_body(body)
+            .create_async()
+            .await;
+        let range = DateRange::new(
+            "2026-05-25T09:00:00Z".parse().unwrap(),
+            "2026-05-25T17:00:00Z".parse().unwrap(),
+        );
+        let asked = ["stranger@example.com"];
+        let fb = query_free_busy(&fixture_state(&server.url()), &asked, range)
+            .await
+            .unwrap();
+        let busy = |it: FreeBusy| (it.email, it.slots.map(|slots| slots.len()));
+        let said: Vec<_> = fb.into_iter().map(busy).collect();
         assert_eq!(
-            fb[0].slots[0].start.to_rfc3339(),
-            "2026-05-25T10:00:00+00:00"
+            said,
+            [
+                ("stranger@example.com".to_string(), None),
+                ("hidden@example.com".to_string(), None),
+                ("partly@example.com".to_string(), Some(1)),
+                ("free@example.com".to_string(), Some(0)),
+                ("list@example.com".to_string(), Some(2)),
+                ("half@example.com".to_string(), None),
+                ("silent@example.com".to_string(), None),
+            ]
         );
     }
 

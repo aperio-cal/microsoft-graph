@@ -19,7 +19,7 @@
     }
   },
   "reminders": {
-    "one_before_start": true
+    "only_one": true
   },
   "recurrence": {
     "deletions_in_steps": true,

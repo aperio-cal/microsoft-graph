@@ -655,10 +655,10 @@ mod delta_tests {
             start: chrono::Utc.with_ymd_and_hms(2026, 6, 1, 7, 0, 0).unwrap(),
             end: chrono::Utc.with_ymd_and_hms(2026, 6, 1, 8, 0, 0).unwrap(),
             all_day: false,
-            recurrence: Some(cal_core::EventRecurrence {
-                rrule: "FREQ=WEEKLY;UNTIL=20260824T065959Z".into(),
-                exceptions: vec![],
-            }),
+            recurrence: Some(cal_core::EventRecurrence::new(
+                "FREQ=WEEKLY;UNTIL=20260824T065959Z".into(),
+                vec![],
+            )),
             tzid: None,
             end_tzid: None,
             color_label: None,

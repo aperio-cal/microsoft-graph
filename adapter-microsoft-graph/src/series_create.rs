@@ -1396,10 +1396,10 @@ mod tests {
             start: at("2026-11-02T09:00:00Z"),
             end: at("2026-11-02T10:00:00Z"),
             all_day: false,
-            recurrence: Some(EventRecurrence {
-                rrule: "FREQ=WEEKLY;BYDAY=MO;COUNT=6".into(),
-                exceptions: deleted,
-            }),
+            recurrence: Some(EventRecurrence::new(
+                "FREQ=WEEKLY;BYDAY=MO;COUNT=6".into(),
+                deleted,
+            )),
             tzid: Some("Europe/Berlin".into()),
             end_tzid: Some("Europe/Berlin".into()),
             color_label: None,

@@ -677,12 +677,9 @@ pub fn map_event(entry: EventEntry, calendar_id: &str) -> GraphResult<Option<Eve
     };
     // A master's end is read on the clock its start is written on.
     let recurrence = match entry.recurrence {
-        Some(r) => read_back_rrule(&r, start, entry.is_all_day, tzid).map(|rrule| {
-            EventRecurrence {
-                rrule,
-                exceptions: Vec::new(), // Graph models exceptions separately
-            }
-        }),
+        // Graph models exceptions separately.
+        Some(r) => read_back_rrule(&r, start, entry.is_all_day, tzid)
+            .map(|rrule| EventRecurrence::new(rrule, Vec::new())),
         None => None,
     };
 
@@ -1949,10 +1946,7 @@ mod tests {
         );
 
         // A pattern still there is written, the signal or not.
-        ev.recurrence = Some(EventRecurrence {
-            rrule: "FREQ=WEEKLY;BYDAY=MO".into(),
-            exceptions: vec![],
-        });
+        ev.recurrence = Some(EventRecurrence::new("FREQ=WEEKLY;BYDAY=MO".into(), vec![]));
         let json = serde_json::to_value(event_to_body(&ev).unwrap()).unwrap();
         assert_eq!(json["recurrence"]["pattern"]["type"], "weekly", "{json}");
     }
@@ -2085,10 +2079,10 @@ mod tests {
             start: Utc.with_ymd_and_hms(2025, 12, 15, 0, 0, 0).unwrap(), // 19:00 EST
             end: Utc.with_ymd_and_hms(2025, 12, 15, 1, 0, 0).unwrap(),
             all_day: false,
-            recurrence: Some(EventRecurrence {
-                rrule: "FREQ=MONTHLY;BYDAY=2SU".into(),
-                exceptions: Vec::new(),
-            }),
+            recurrence: Some(EventRecurrence::new(
+                "FREQ=MONTHLY;BYDAY=2SU".into(),
+                Vec::new(),
+            )),
             tzid: Some("America/New_York".into()),
             end_tzid: Some("America/New_York".into()),
             color_label: None,
@@ -2123,10 +2117,10 @@ mod tests {
             start: midnight.with_timezone(&Utc),
             end: (midnight + chrono::Duration::days(1)).with_timezone(&Utc),
             all_day: true,
-            recurrence: Some(EventRecurrence {
-                rrule: "FREQ=WEEKLY;BYDAY=MO".into(),
-                exceptions: Vec::new(),
-            }),
+            recurrence: Some(EventRecurrence::new(
+                "FREQ=WEEKLY;BYDAY=MO".into(),
+                Vec::new(),
+            )),
             tzid: Some("America/New_York".into()),
             end_tzid: Some("America/New_York".into()),
             color_label: None,
@@ -2292,10 +2286,10 @@ mod tests {
             start: Utc.with_ymd_and_hms(2026, 5, 25, 18, 0, 0).unwrap(),
             end: Utc.with_ymd_and_hms(2026, 5, 25, 19, 0, 0).unwrap(),
             all_day: false,
-            recurrence: Some(EventRecurrence {
-                rrule: "FREQ=WEEKLY;BYDAY=MO".into(),
-                exceptions: Vec::new(),
-            }),
+            recurrence: Some(EventRecurrence::new(
+                "FREQ=WEEKLY;BYDAY=MO".into(),
+                Vec::new(),
+            )),
             tzid: None,
             end_tzid: None,
             color_label: None,
@@ -2400,10 +2394,7 @@ mod series_clock_tests {
                     Duration::hours(1)
                 },
             all_day,
-            recurrence: Some(EventRecurrence {
-                rrule: rrule.into(),
-                exceptions: Vec::new(),
-            }),
+            recurrence: Some(EventRecurrence::new(rrule.into(), Vec::new())),
             tzid: tzid.map(str::to_string),
             end_tzid: tzid.map(str::to_string),
             color_label: None,
@@ -2449,10 +2440,7 @@ mod series_clock_tests {
         let mut ev = map_event(entry, "primary").unwrap().unwrap();
         ev.start = at(start);
         ev.end = ev.start + Duration::hours(1);
-        ev.recurrence = Some(EventRecurrence {
-            rrule: rrule.into(),
-            exceptions: Vec::new(),
-        });
+        ev.recurrence = Some(EventRecurrence::new(rrule.into(), Vec::new()));
         ev.tzid = tzid.map(str::to_string);
         ev.end_tzid = ev.tzid.clone();
         ev.truncate_tail_overrides = true;

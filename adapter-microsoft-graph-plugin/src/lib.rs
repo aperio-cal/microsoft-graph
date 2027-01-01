@@ -649,7 +649,7 @@ mod tests {
     #[test]
     fn the_manifest_says_outlook_keeps_one_reminder_before_the_start() {
         let reminders = manifest().reminders;
-        assert!(reminders.one_before_start);
+        assert!(reminders.only_one);
         assert!(!reminders.after_start);
         assert!(!reminders.before_end);
     }

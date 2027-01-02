@@ -748,7 +748,7 @@ pub fn map_event(entry: EventEntry, calendar_id: &str) -> GraphResult<Option<Eve
         send_invitations: false,
         truncate_tail_overrides: false,
         accepts_exception_loss: false,
-        occurrence_shift_minutes: None,
+        moved_occurrences: Vec::new(),
         deletions_not_restored: Vec::new(),
         deletions_left: Vec::new(),
         last_look_error: None,
